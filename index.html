@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>emoji2photo</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+    background: #fef9ef;
+  }
+
+  /* 왼쪽 이모지 패널 */
+  .emoji-panel {
+    width: 520px;
+    min-width: 520px;
+    height: 100vh;
+    overflow-y: auto;
+    background: #fff;
+    border-right: 3px solid #ffd54f;
+    padding: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 6px;
+    position: relative;
+  }
+
+  .emoji-panel::-webkit-scrollbar { width: 6px; }
+  .emoji-panel::-webkit-scrollbar-thumb { background: #ffd54f; border-radius: 3px; }
+
+  .category-label {
+    width: 100%;
+    font-size: 11px;
+    color: #bbb;
+    text-align: center;
+    padding: 8px 0 2px;
+    letter-spacing: 2px;
+  }
+
+  .emoji-btn {
+    width: 56px;
+    height: 56px;
+    font-size: 32px;
+    border: 2px solid #f0f0f0;
+    border-radius: 14px;
+    background: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .emoji-btn:hover {
+    transform: scale(1.15);
+    border-color: #ffd54f;
+    box-shadow: 0 4px 12px rgba(255, 213, 79, 0.4);
+  }
+
+  .emoji-btn:active { transform: scale(0.95); }
+
+  .emoji-btn.selected {
+    border-color: #ff9800;
+    background: #fff8e1;
+    box-shadow: 0 2px 8px rgba(255, 152, 0, 0.3);
+  }
+
+  /* 설정 버튼 */
+  .settings-btn {
+    width: 100%;
+    padding: 10px;
+    margin-top: 8px;
+    border: 1px dashed #ddd;
+    border-radius: 10px;
+    background: none;
+    cursor: pointer;
+    font-size: 12px;
+    color: #ccc;
+    transition: color 0.2s;
+  }
+  .settings-btn:hover { color: #999; }
+
+  /* 소스 표시 배지 */
+  .source-badge {
+    width: 100%;
+    text-align: center;
+    font-size: 10px;
+    color: #ccc;
+    padding: 4px 0;
+  }
+  .source-badge span {
+    background: #f5f5f5;
+    padding: 2px 8px;
+    border-radius: 8px;
+  }
+
+  /* 오른쪽 결과 패널 */
+  .result-panel {
+    flex: 1;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 20px;
+  }
+
+  .result-panel::-webkit-scrollbar { width: 8px; }
+  .result-panel::-webkit-scrollbar-thumb { background: #ddd; border-radius: 4px; }
+
+  .welcome {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 20px;
+  }
+
+  .welcome-emoji {
+    font-size: 80px;
+    animation: bounce 2s ease-in-out infinite;
+  }
+
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-15px); }
+  }
+
+  .welcome-text { font-size: 18px; color: #bbb; }
+
+  /* 로딩 */
+  .loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 16px;
+  }
+
+  .loading-emoji {
+    font-size: 60px;
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* 이미지 그리드 */
+  .image-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+  }
+
+  .image-grid.gif-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+
+  .image-card {
+    border-radius: 16px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .image-card.photo-card { aspect-ratio: 1; }
+
+  .image-card:hover {
+    transform: scale(1.03);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+  }
+
+  .image-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* 확대 모달 */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .modal-overlay.active { display: flex; }
+
+  .modal-overlay img {
+    max-width: 90vw;
+    max-height: 90vh;
+    border-radius: 16px;
+    object-fit: contain;
+  }
+
+  /* 에러 */
+  .error-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 16px;
+  }
+
+  .error-state .emoji { font-size: 60px; }
+  .error-state .msg { font-size: 14px; color: #999; }
+
+  /* 설정 모달 */
+  .settings-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+  }
+  .settings-overlay.active { display: flex; }
+
+  .settings-modal {
+    background: #fff;
+    border-radius: 20px;
+    padding: 28px;
+    width: 420px;
+    max-width: 90vw;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+  }
+
+  .settings-modal h2 {
+    font-size: 18px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .settings-group {
+    margin-bottom: 16px;
+  }
+
+  .settings-group label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: #555;
+    margin-bottom: 6px;
+  }
+
+  .settings-group small {
+    display: block;
+    font-size: 11px;
+    color: #aaa;
+    margin-top: 4px;
+  }
+
+  .settings-group small a {
+    color: #ff9800;
+  }
+
+  .source-select {
+    display: flex;
+    gap: 8px;
+  }
+
+  .source-option {
+    flex: 1;
+    padding: 10px 8px;
+    border: 2px solid #eee;
+    border-radius: 12px;
+    background: #fff;
+    cursor: pointer;
+    text-align: center;
+    font-size: 12px;
+    transition: all 0.15s;
+  }
+
+  .source-option:hover { border-color: #ffd54f; }
+  .source-option.active {
+    border-color: #ff9800;
+    background: #fff8e1;
+  }
+
+  .source-option .icon { font-size: 24px; display: block; margin-bottom: 4px; }
+
+  .api-key-input {
+    width: 100%;
+    padding: 10px 14px;
+    border: 2px solid #eee;
+    border-radius: 10px;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+    font-family: monospace;
+  }
+
+  .api-key-input:focus { border-color: #ffd54f; }
+
+  .settings-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: opacity 0.2s;
+  }
+
+  .btn:hover { opacity: 0.85; }
+  .btn-save { background: #ff9800; color: #fff; }
+  .btn-cancel { background: #f0f0f0; color: #666; }
+
+  .api-key-group { display: none; }
+  .api-key-group.visible { display: block; }
+
+  /* 태블릿 대응 */
+  @media (max-width: 700px) {
+    body { flex-direction: column; }
+    .emoji-panel {
+      width: 100%;
+      min-width: 100%;
+      height: auto;
+      max-height: 35vh;
+      border-right: none;
+      border-bottom: 3px solid #ffd54f;
+    }
+    .result-panel { height: auto; flex: 1; }
+    .emoji-btn { width: 50px; height: 50px; font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="emoji-panel" id="emojiPanel"></div>
+
+<div class="result-panel" id="resultPanel">
+  <div class="welcome">
+    <div class="welcome-emoji">👈</div>
+    <div class="welcome-text">Tap an emoji!</div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal" onclick="closeModal()">
+  <img id="modalImg" src="" alt="">
+</div>
+
+<div class="settings-overlay" id="settingsOverlay">
+  <div class="settings-modal" onclick="event.stopPropagation()">
+    <h2>⚙️ Settings</h2>
+
+    <div class="settings-group">
+      <label>Source</label>
+      <div class="source-select">
+        <button class="source-option" data-source="giphy" onclick="selectSource('giphy')">
+          <span class="icon">🎬</span>Giphy
+        </button>
+        <button class="source-option" data-source="tenor" onclick="selectSource('tenor')">
+          <span class="icon">🎞️</span>Tenor
+        </button>
+        <button class="source-option" data-source="wiki" onclick="selectSource('wiki')">
+          <span class="icon">📷</span>Photos
+        </button>
+      </div>
+    </div>
+
+    <div class="settings-group api-key-group" id="giphyKeyGroup">
+      <label>Giphy API Key</label>
+      <input class="api-key-input" id="giphyKeyInput" placeholder="Paste your API key">
+      <small>Get a free key: <a href="https://developers.giphy.com/dashboard/?create=true" target="_blank">developers.giphy.com</a></small>
+    </div>
+
+    <div class="settings-group api-key-group" id="tenorKeyGroup">
+      <label>Tenor API Key</label>
+      <input class="api-key-input" id="tenorKeyInput" placeholder="Paste your API key">
+      <small>Get a free key: <a href="https://console.cloud.google.com/apis/library/tenor.googleapis.com" target="_blank">Google Cloud Console</a> → Enable Tenor API → Credentials</small>
+    </div>
+
+    <div class="settings-actions">
+      <button class="btn btn-cancel" onclick="closeSettings()">Cancel</button>
+      <button class="btn btn-save" onclick="saveSettings()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const EMOJIS = {
+  '동물': ['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🐦','🦆','🦅','🦉','🐴','🦄','🐝','🐛','🦋','🐌','🐞','🐙','🦈','🐬','🐳','🐊','🦕','🦖','🐘','🦒','🦏','🐪'],
+  '음식': ['🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🫐','🍑','🍒','🥝','🍅','🥕','🌽','🍕','🍔','🍟','🌭','🍿','🍩','🍪','🎂','🍰','🍫','🍬','🍭','🧁','🍦'],
+  '탈것': ['🚗','🚕','🚌','🚎','🚑','🚒','🚓','🚜','🏎️','🚲','🛴','🚂','✈️','🚀','🛸','🚁','⛵','🚢','🏍️'],
+  '자연': ['🌸','🌺','🌻','🌹','🌷','🌵','🌴','🍀','🍁','🍄','🌈','⭐','🌙','☀️','⛅','🌊','🔥','❄️','💎','🪨'],
+  '놀이': ['⚽','🏀','🎾','🏈','🎯','🎮','🎸','🎹','🎨','🎭','🎪','🎠','🎡','🎢','🪁','🧸','🎈','🎁'],
+};
+
+const EMOJI_KEYWORDS = {
+  '🐶':'dog puppy','🐱':'cat kitten','🐭':'mouse','🐹':'hamster','🐰':'rabbit bunny',
+  '🦊':'fox','🐻':'bear','🐼':'panda','🐨':'koala','🐯':'tiger',
+  '🦁':'lion','🐮':'cow','🐷':'pig','🐸':'frog','🐵':'monkey',
+  '🐔':'chicken','🐧':'penguin','🐦':'bird','🦆':'duck','🦅':'eagle',
+  '🦉':'owl','🐴':'horse','🦄':'unicorn','🐝':'bee honey bee','🐛':'caterpillar',
+  '🦋':'butterfly','🐌':'snail','🐞':'ladybug','🐙':'octopus','🦈':'shark',
+  '🐬':'dolphin','🐳':'whale','🐊':'crocodile alligator','🦕':'dinosaur brontosaurus',
+  '🦖':'t-rex dinosaur','🐘':'elephant','🦒':'giraffe','🦏':'rhinoceros','🐪':'camel',
+  '🍎':'red apple fruit','🍐':'pear fruit','🍊':'orange fruit','🍋':'lemon',
+  '🍌':'banana','🍉':'watermelon','🍇':'grapes','🍓':'strawberry','🫐':'blueberry',
+  '🍑':'peach','🍒':'cherry','🥝':'kiwi fruit','🍅':'tomato','🥕':'carrot',
+  '🌽':'corn','🍕':'pizza','🍔':'hamburger','🍟':'french fries','🌭':'hot dog',
+  '🍿':'popcorn','🍩':'donut','🍪':'cookie','🎂':'birthday cake','🍰':'cake',
+  '🍫':'chocolate','🍬':'candy','🍭':'lollipop','🧁':'cupcake','🍦':'ice cream',
+  '🚗':'car automobile','🚕':'taxi cab','🚌':'bus','🚎':'trolleybus','🚑':'ambulance',
+  '🚒':'fire truck','🚓':'police car','🚜':'tractor','🏎️':'race car formula one',
+  '🚲':'bicycle bike','🛴':'scooter','🚂':'train locomotive','✈️':'airplane',
+  '🚀':'rocket spaceship','🛸':'ufo flying saucer','🚁':'helicopter',
+  '⛵':'sailboat','🚢':'ship cruise','🏍️':'motorcycle',
+  '🌸':'cherry blossom sakura','🌺':'hibiscus flower','🌻':'sunflower',
+  '🌹':'rose flower','🌷':'tulip flower','🌵':'cactus','🌴':'palm tree tropical',
+  '🍀':'four leaf clover','🍁':'maple leaf autumn','🍄':'mushroom',
+  '🌈':'rainbow','⭐':'star','🌙':'crescent moon','☀️':'sun sunshine',
+  '⛅':'cloud weather','🌊':'ocean wave','🔥':'fire flame','❄️':'snowflake snow',
+  '💎':'diamond gem crystal','🪨':'rock stone',
+  '⚽':'soccer football','🏀':'basketball','🎾':'tennis','🏈':'american football',
+  '🎯':'dart target','🎮':'video game controller','🎸':'guitar','🎹':'piano keyboard',
+  '🎨':'art painting palette','🎭':'theater masks','🎪':'circus tent',
+  '🎠':'carousel merry go round','🎡':'ferris wheel','🎢':'roller coaster',
+  '🪁':'kite flying','🧸':'teddy bear','🎈':'balloon','🎁':'gift present',
+};
+
+// --- 설정 관리 ---
+let config = {
+  source: localStorage.getItem('emoji-search-source') || 'wiki',
+  giphyKey: localStorage.getItem('emoji-search-giphy-key') || '',
+  tenorKey: localStorage.getItem('emoji-search-tenor-key') || '',
+};
+
+let pendingSource = config.source;
+
+function openSettings() {
+  pendingSource = config.source;
+  document.getElementById('giphyKeyInput').value = config.giphyKey;
+  document.getElementById('tenorKeyInput').value = config.tenorKey;
+  updateSourceUI();
+  document.getElementById('settingsOverlay').classList.add('active');
+}
+
+function closeSettings() {
+  document.getElementById('settingsOverlay').classList.remove('active');
+}
+
+function selectSource(source) {
+  pendingSource = source;
+  updateSourceUI();
+}
+
+function updateSourceUI() {
+  document.querySelectorAll('.source-option').forEach(el => {
+    el.classList.toggle('active', el.dataset.source === pendingSource);
+  });
+  document.getElementById('giphyKeyGroup').classList.toggle('visible', pendingSource === 'giphy');
+  document.getElementById('tenorKeyGroup').classList.toggle('visible', pendingSource === 'tenor');
+}
+
+function saveSettings() {
+  config.source = pendingSource;
+  config.giphyKey = document.getElementById('giphyKeyInput').value.trim();
+  config.tenorKey = document.getElementById('tenorKeyInput').value.trim();
+
+  localStorage.setItem('emoji-search-source', config.source);
+  localStorage.setItem('emoji-search-giphy-key', config.giphyKey);
+  localStorage.setItem('emoji-search-tenor-key', config.tenorKey);
+
+  updateBadge();
+  closeSettings();
+}
+
+function updateBadge() {
+  const badge = document.getElementById('sourceBadge');
+  const names = { giphy: '🎬 Giphy', tenor: '🎞️ Tenor', wiki: '📷 Photos' };
+  badge.innerHTML = `<span>${names[config.source]}</span>`;
+}
+
+// --- 이모지 버튼 렌더링 ---
+const panel = document.getElementById('emojiPanel');
+
+for (const [category, emojis] of Object.entries(EMOJIS)) {
+  for (const emoji of emojis) {
+    const btn = document.createElement('button');
+    btn.className = 'emoji-btn';
+    btn.textContent = emoji;
+    btn.onclick = () => searchEmoji(emoji, btn);
+    panel.appendChild(btn);
+  }
+}
+
+// 소스 배지 + 설정 버튼
+const badgeDiv = document.createElement('div');
+badgeDiv.className = 'source-badge';
+badgeDiv.id = 'sourceBadge';
+panel.appendChild(badgeDiv);
+updateBadge();
+
+const settingsBtn = document.createElement('button');
+settingsBtn.className = 'settings-btn';
+settingsBtn.textContent = '⚙️ Settings';
+settingsBtn.onclick = openSettings;
+panel.appendChild(settingsBtn);
+
+// --- 검색 ---
+let currentBtn = null;
+
+async function searchEmoji(emoji, btn) {
+  if (currentBtn) currentBtn.classList.remove('selected');
+  btn.classList.add('selected');
+  currentBtn = btn;
+
+  const resultPanel = document.getElementById('resultPanel');
+  resultPanel.innerHTML = `
+    <div class="loading">
+      <div class="loading-emoji">${emoji}</div>
+    </div>`;
+
+  const keyword = EMOJI_KEYWORDS[emoji] || emoji;
+
+  try {
+    const items = await fetchMedia(keyword);
+    if (items.length === 0) {
+      resultPanel.innerHTML = `
+        <div class="error-state">
+          <div class="emoji">😢</div>
+          <div class="msg">No images found</div>
+        </div>`;
+      return;
+    }
+    renderMedia(items);
+  } catch (e) {
+    console.error(e);
+    const isKeyError = e.message === 'API_KEY_MISSING';
+    resultPanel.innerHTML = `
+      <div class="error-state">
+        <div class="emoji">${isKeyError ? '🔑' : '😵'}</div>
+        <div class="msg">${isKeyError ? 'Please set your API key in ⚙️ Settings' : 'Please check your internet connection'}</div>
+      </div>`;
+  }
+}
+
+async function fetchMedia(keyword) {
+  switch (config.source) {
+    case 'giphy': return fetchGiphy(keyword);
+    case 'tenor': return fetchTenor(keyword);
+    default: return fetchWiki(keyword);
+  }
+}
+
+// --- Giphy ---
+async function fetchGiphy(keyword) {
+  if (!config.giphyKey) throw new Error('API_KEY_MISSING');
+
+  const url = `https://api.giphy.com/v1/gifs/search?` +
+    `api_key=${encodeURIComponent(config.giphyKey)}` +
+    `&q=${encodeURIComponent(keyword)}` +
+    `&limit=24&rating=g&lang=en`;
+
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('FETCH_FAILED');
+  const data = await res.json();
+
+  return (data.data || []).map(gif => ({
+    thumb: gif.images.fixed_width.url,
+    full: gif.images.original.url,
+    isGif: true,
+  }));
+}
+
+// --- Tenor ---
+async function fetchTenor(keyword) {
+  if (!config.tenorKey) throw new Error('API_KEY_MISSING');
+
+  const url = `https://tenor.googleapis.com/v2/search?` +
+    `key=${encodeURIComponent(config.tenorKey)}` +
+    `&q=${encodeURIComponent(keyword)}` +
+    `&limit=24&contentfilter=high&media_filter=tinygif,gif`;
+
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('FETCH_FAILED');
+  const data = await res.json();
+
+  return (data.results || []).map(item => {
+    const media = item.media_formats;
+    return {
+      thumb: (media.tinygif || media.gif).url,
+      full: media.gif.url,
+      isGif: true,
+    };
+  });
+}
+
+// --- Wikimedia Commons ---
+async function fetchWiki(keyword) {
+  const url = `https://commons.wikimedia.org/w/api.php?` +
+    `action=query&generator=search&gsrnamespace=6` +
+    `&gsrsearch=${encodeURIComponent(keyword)}` +
+    `&gsrlimit=24&prop=imageinfo&iiprop=url` +
+    `&iiurlwidth=400&format=json&origin=*`;
+
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!data.query || !data.query.pages) return [];
+
+  return Object.values(data.query.pages)
+    .filter(p => p.imageinfo?.[0] && !p.imageinfo[0].url.match(/\.svg$/i))
+    .map(p => ({
+      thumb: p.imageinfo[0].thumburl || p.imageinfo[0].url,
+      full: p.imageinfo[0].url,
+      isGif: false,
+    }));
+}
+
+// --- 렌더링 ---
+function renderMedia(items) {
+  const resultPanel = document.getElementById('resultPanel');
+  const grid = document.createElement('div');
+  grid.className = 'image-grid' + (items[0]?.isGif ? ' gif-grid' : '');
+
+  for (const item of items) {
+    const card = document.createElement('div');
+    card.className = 'image-card' + (item.isGif ? '' : ' photo-card');
+    card.onclick = () => openModal(item.full);
+
+    const img = document.createElement('img');
+    img.src = item.thumb;
+    img.loading = 'lazy';
+    img.alt = '';
+    img.onerror = () => card.remove();
+
+    card.appendChild(img);
+    grid.appendChild(card);
+  }
+
+  resultPanel.innerHTML = '';
+  resultPanel.appendChild(grid);
+}
+
+function openModal(src) {
+  document.getElementById('modalImg').src = src;
+  document.getElementById('modal').classList.add('active');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('active');
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeModal();
+    closeSettings();
+  }
+});
+
+document.getElementById('settingsOverlay').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeSettings();
+});
+</script>
+</body>
+</html>
